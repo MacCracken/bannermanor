@@ -61,7 +61,7 @@ jobs:
         run: |
           CYRIUS_VERSION="${CYRIUS_VERSION:-$(grep 'cyrius *= *"' cyrius.cyml 2>/dev/null | head -1 | sed 's/.*"\(.*\)"/\1/')}"
           echo "Installing Cyrius $CYRIUS_VERSION"
-          curl -sLO "https://github.com/MacCracken/cyrius/releases/download/$CYRIUS_VERSION/cyrius-$CYRIUS_VERSION-x86_64-linux.tar.gz"
+          curl -sSfL --retry 5 --retry-all-errors -O "https://github.com/MacCracken/cyrius/releases/download/$CYRIUS_VERSION/cyrius-$CYRIUS_VERSION-x86_64-linux.tar.gz"
           tar xzf "cyrius-$CYRIUS_VERSION-x86_64-linux.tar.gz"
           CYRIUS_VERSION="$CYRIUS_VERSION" sh "cyrius-$CYRIUS_VERSION-x86_64-linux/install.sh"
           echo "$HOME/.cyrius/bin" >> $GITHUB_PATH
@@ -75,12 +75,12 @@ jobs:
 
       - name: Lint
         # --strict exits nonzero on any warning; --strict-deferrals on any
-        # untracked TODO/FIXME. All of src/ plus the three harnesses. cyrlint
+        # untracked TODO/FIXME. All of src/ plus everything in tests/. cyrlint
         # refuses a file that does not compile, so this is not vacuous on a
         # broken file. Note it is a style gate only: it does not see raw
         # syscall numbers, which is why the readers' AGNOS bug shipped
         # through a clean lint (1.1.4).
-        run: cyrius lint --strict --strict-deferrals src/*.cyr tests/bannermanor.tcyr tests/bannermanor.bcyr tests/bannermanor.fcyr
+        run: cyrius lint --strict --strict-deferrals src/*.cyr tests/bannermanor.tcyr tests/bannermanor.bcyr tests/bannermanor.fcyr tests/agnos_window.cyr
 
       - name: Build
         # Binary is `bnrmr` (vowel-dropped per the commandress→cmdrs
@@ -97,9 +97,11 @@ jobs:
         # aarch64 binary runs under qemu-user below ("aarch64 at runtime").
         # The AGNOS binary cannot run on Linux at all; scripts/agnos-smoke.py
         # boots it on a real agnos kernel in QEMU, by hand (it needs the
-        # agnos tree's kernel and rootfs).
+        # agnos tree's kernel and rootfs). That run also needs
+        # tests/agnos_window.cyr, so it has to keep compiling too.
         run: |
           cyrius build --agnos src/main.cyr build/bnrmr-agnos
+          cyrius build --agnos tests/agnos_window.cyr build/agnos-window
           cyrius build --aarch64 src/main.cyr build/bnrmr-aarch64
 
       - name: Smoke

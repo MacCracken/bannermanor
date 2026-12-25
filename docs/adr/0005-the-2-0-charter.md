@@ -71,7 +71,7 @@ the locale.**
 | A sub-glyph `--width` printing nothing (A-05) | **Yes** | With variable widths, "smaller than one glyph" means "smaller than the first glyph", and the blank rows are output nobody asked for. |
 | Forcing color, and turning it off | **No** | bnrmr writes color only when asked (`--color`), so `NO_COLOR` has nothing to switch off. Forcing color into a pipe has no consumer. Reopened only on a request. |
 | CYML `name` checked against the filename stem (A-11) | **No, closed** | Since 1.6.0 `--list-fonts` shows the stem, and `name` is unused metadata. The check would only turn working third-party fonts into errors. |
-| Library surface (roadmap 1.11.0) | **No** | It stays a 1.x item, gated on a consumer's request. It is additive and breaks nothing, and bundling an unrequested second frozen surface into a breaking release would only make 2.0 bigger. |
+| Library surface (roadmap 1.12.0) | **No** | It stays a 1.x item, gated on a consumer's request. It is additive and breaks nothing, and bundling an unrequested second frozen surface into a breaking release would only make 2.0 bigger. |
 
 ### argv text is UTF-8
 

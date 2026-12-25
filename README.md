@@ -28,7 +28,7 @@ Fourth member of the terminal-aesthetics set:
 
 ## Status
 
-**1.10.0**. Stable. CLI flag surface, CYML font format (schema 1),
+**1.11.0**. Stable. CLI flag surface, CYML font format (schema 1),
 default font set, and `.flf` adapter contract are all frozen at their
 v1.0.0 shape — see the v1.0.0 [`Breaking`](CHANGELOG.md) section for
 what locked.
@@ -57,9 +57,11 @@ into the file, and a full disk is not reported as success (since 1.5.0).
 
 The banner clamps to the terminal width by default; piped or
 redirected output (`bnrmr ... | cat`) emits the full untruncated banner.
-On AGNOS the terminal is the console: since 1.7.0 bnrmr asks the kernel
-what fd 1 is (`fd_kind`, [ADR 0004](docs/adr/0004-terminal-probes-ask-about-fd-1.md)),
-so a redirected banner there is uncut too.
+On AGNOS bnrmr asks the kernel what fd 1 is
+([ADR 0004](docs/adr/0004-terminal-probes-ask-about-fd-1.md)): the console
+is a terminal (since 1.7.0), and so is a terminal emulator's window (since
+1.11.0, on agnos 1.57.17 or later), cut to that window's own width. A
+redirected banner is uncut there too.
 
 ## v1.0 contract
 
@@ -79,8 +81,8 @@ The frozen surface:
   no smushing, ASCII 32..126, 1 MB file cap.
 - **Color via [darshana](https://github.com/MacCracken/darshana)** —
   16 ANSI named colors + `rainbow`. Written only to a terminal, never
-  into a pipe or a file. On AGNOS that means the console (since 1.7.0;
-  off there before).
+  into a pipe or a file. On AGNOS that means the console (since 1.7.0) and
+  a terminal emulator's window (since 1.11.0).
 
 ## Build
 
@@ -93,7 +95,7 @@ cyrius fuzz tests/bannermanor.fcyr     # font-parser regression gate
 cyrius bench tests/bannermanor.bcyr    # render path, CPU and write side
 ```
 
-Toolchain pin: `cyrius = "6.7.18"` in `cyrius.cyml` is the source of
+Toolchain pin: `cyrius = "6.7.24"` in `cyrius.cyml` is the source of
 truth.
 
 ## Install

@@ -25,7 +25,7 @@ rendered byte fails the golden suite's `frozen` tier. If the move is
 intended (it should not be in 1.x, see ADR 0002), re-baseline with
 `sh scripts/golden.sh --update` and review the diff.
 
-Toolchain pin: `cyrius = "6.7.18"` in `cyrius.cyml`.
+Toolchain pin: `cyrius = "6.7.24"` in `cyrius.cyml`.
 
 ## Source layout
 
@@ -73,7 +73,8 @@ Toolchain pin: `cyrius = "6.7.18"` in `cyrius.cyml`.
   since 1.8.0).
 - `tests/bannermanor.{tcyr,bcyr,fcyr}` — tests / benchmarks / fuzz
   harness. `tests/fixtures/` holds the malformed and boundary fonts
-  they share.
+  they share. `tests/agnos_window.cyr` is a terminal emulator of one
+  command for `scripts/agnos-smoke.py`, and runs on AGNOS only.
 - `tests/golden/` + `scripts/golden.sh` — the golden suite: case list,
   fixture CWDs, and the three committed record files (`frozen`, `error`,
   `snapshot`).

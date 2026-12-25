@@ -1,6 +1,6 @@
 .\" bnrmr(1) - BannerManor. Keep in step with print_usage (src/cli.cyr);
 .\" tests/bannermanor.tcyr checks that every flag appears here.
-.TH BNRMR 1 2026-10-30 "BannerManor 1.10.0" "User Commands"
+.TH BNRMR 1 2026-12-24 "BannerManor 1.11.0" "User Commands"
 .SH NAME
 bnrmr \- render text as an ASCII-art banner
 .SH SYNOPSIS
@@ -101,7 +101,8 @@ forms, or
 for a different color per row.
 Color is written only when standard output is a terminal;
 in a pipe or file the bytes are plain.
-On AGNOS only the console counts as a terminal,
+On AGNOS the console counts as a terminal,
+and so does a terminal emulator's window whose size is set,
 here and for the width cut under
 .BR \-\-width .
 .TP

@@ -50,11 +50,12 @@ fn main(): i64 {
 fn _run(): i64 {
 
     # cmdit_argv reads the process argv into one array (it runs
-    # args_init). A command line it cannot read whole (no /proc, or a
-    # read of exactly 2 MiB, which a pre-6.7.12 stdlib would have cut; a
-    # longer one is read whole since cmdit 1.4.2 on cyrius 6.7.12) or
-    # cannot allocate for comes back as count 0 with an error set. Check
-    # the error first: a bare `ac <= 1` test would read that as "no
+    # args_init, which needs no /proc since cyrius 6.7.21: it reads the
+    # arguments where the kernel left them). A command line it cannot
+    # vouch for (one of exactly 2 MiB, the length a pre-6.7.12 stdlib cut
+    # a longer one to; every other length is read whole) or cannot
+    # allocate for comes back as count 0 with an error set. Check the
+    # error first: a bare `ac <= 1` test would read that as "no
     # arguments" and print usage with exit 0.
     var fs = cli_flags();
     var ac = cmdit_argv(fs);
@@ -82,7 +83,7 @@ fn _run(): i64 {
         return 0;
     }
     if (pr == CMDIT_VERSION) {
-        _emit_line("bnrmr 1.10.0");
+        _emit_line("bnrmr 1.11.0");
         return 0;
     }
     if (cmdit_get_bool(fs, CF_LIST) == 1) {
@@ -197,12 +198,11 @@ fn _run(): i64 {
     return 0;
 }
 
-# Entry: call main via a BARE top-level statement, NOT `var r = main();`.
-# On the agnos target, `var r = main();` makes main a module-global initializer
-# that runs during the gvar-init phase — BEFORE cyrius's `_agnos_capture_rsp`
-# records the init stack pointer (placed after the gvar inits, cyrius 6.1.14).
-# main would then read argc()==0 and print usage. A bare statement runs in
-# PARSE_PROG, after the capture, so argc()/argv() resolve correctly.
+# Entry: call main via a bare top-level statement, not `var r = main();`.
+# Through cyrius 6.1.31 the second form ran main as a global initializer on
+# agnos, before the init stack pointer was recorded, so argc() was 0 and
+# bnrmr printed usage. 6.1.32 records it before any initializer runs; the
+# bare call stays, as it does not depend on that order.
 fn _agnos_entry(): i64 {
     var r = main();
     syscall(SYS_EXIT, r);

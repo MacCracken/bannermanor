@@ -16,18 +16,10 @@ include "src/font.cyr"
 # pre-M2 hardcoded font; the only change is that the renderer no longer
 # touches this fn directly — it goes through Font* via `block_font_embed`.
 #
-# Split into two helpers: cycc caps a function at 256 returns, and 69
-# glyphs × 5 rows = 345 returns would exceed that. `_block_raw_row_lo`
-# covers space + 0-9 + A-Z (idx 0..36); `_block_raw_row_hi` covers the
-# punctuation block (idx 37..68).
+# One function since 1.11.0. Through 1.10.0 it was split in two for a limit
+# of 256 returns in one function, which cyrius 6.0.7 removed: 69 glyphs of
+# 5 rows are 345.
 fn _block_raw_row(glyph_idx, row): i64 {
-    if (glyph_idx <= 36) {
-        return _block_raw_row_lo(glyph_idx, row);
-    }
-    return _block_raw_row_hi(glyph_idx, row);
-}
-
-fn _block_raw_row_lo(glyph_idx, row): i64 {
     var i = glyph_idx;
     var r = row;
 
@@ -327,12 +319,6 @@ fn _block_raw_row_lo(glyph_idx, row): i64 {
         if (r == 3) { return " #   "; }
         return "#####";
     }
-    return "     ";
-}
-
-fn _block_raw_row_hi(glyph_idx, row): i64 {
-    var i = glyph_idx;
-    var r = row;
 
     # ! (33)
     if (i == 37) {
@@ -632,9 +618,7 @@ fn block_font_embed(): i64 {
         # cannot fire today — but the table is hand-maintained, and a
         # future edit that collides two entries would otherwise drop a
         # glyph silently. main.cyr already handles a 0 return with
-        # "failed to build embedded font"; wire it up. Flag, not break:
-        # `break` in a while with var declarations is unreliable
-        # (CLAUDE.md).
+        # "failed to build embedded font"; wire it up.
         if (font_set_char(f, i, _block_glyph_char(i)) < 0) { bad = 1; }
         var r = 0;
         while (r < 5) {

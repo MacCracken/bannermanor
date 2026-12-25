@@ -10,10 +10,9 @@ The v1.0.0 freeze locked the CLI flag surface, the CYML font format
 item below is placed by what the freeze allows: 1.x when it fits, 2.0
 when it cannot.
 
-**Next**: no ungated 1.x release is left. The rest of the AGNOS
-follow-through waits on agnos and darshana, and 1.11.0 on a consumer's
-request; whichever is ready first takes the next number (the swap rule
-below). The next decision is the 2.0 charter,
+**Next**: no ungated 1.x release is left. The AGNOS follow-through is
+finished (1.11.0), and 1.12.0 waits on a consumer's request. The next
+decision is the 2.0 charter,
 [ADR 0005](../adr/0005-the-2-0-charter.md), Proposed at 1.10.0.
 
 ## The rules every item is checked against
@@ -51,36 +50,7 @@ dependency, then by value. A gated release whose gate is not met does not
 hold up the next one; the two swap numbers, so versions stay in shipping
 order.
 
-### AGNOS follow-through, continued (gated)
-
-1.9.0 shipped the one item whose gate was already met: a failed write,
-checked on AGNOS. These two wait on agnos and darshana. Neither has what
-they need as of agnos 1.57.14 and darshana 1.7.0. The per-fd size is filed
-with agnos: `docs/development/issues/2026-10-30-a-terminal-channel-has-no-window-size.md`
-(after 1.9.0).
-
-- **Route the AGNOS probe through darshana.** [ADR 0004](../adr/0004-terminal-probes-ask-about-fd-1.md)
-  gates inline (`sys_fd_kind(1) == FDK_CONSOLE`) because no darshana
-  call answered the question. darshana 1.5.0's AGNOS `tty_isatty(fd)`
-  now asks fd_kind (bnrmr pins 1.7.0 since 1.8.2), but it does not draw
-  the line where bnrmr does, so routing through it is **not**
-  byte-identical by construction, as this item assumed. It counts a
-  terminal emulator's channel (`FDK_CHAN`) as a terminal, where bnrmr
-  does not (the next item). And on a kernel older than agnos 1.57.13 it
-  answers about the console, where bnrmr answers "not a terminal".
-  `tty_isatty_is_per_fd()` (darshana 1.6.0) covers the second gap but
-  not the first. Decide whether to route through darshana once the
-  channel item lands, or close this item. *Gate*: that decision.
-- **Terminal-emulator windows on AGNOS.** A program in an AGNOS terminal
-  emulator has an `FDK_CHAN` stdout, which bnrmr treats as not a
-  terminal: no color, no width cut. That is right while the only size
-  bnrmr can ask for is the console's. When agnos and darshana expose a
-  per-fd window size for a channel, count it as a terminal. This is the
-  same contract reading as 1.7.0: color and the width cut on a terminal,
-  never in a pipe or file. *Gate*: the per-fd size (the agnos issue
-  above), then darshana's AGNOS `tty_winsize` reading it.
-
-### 1.11.0 — Library surface (on request only)
+### 1.12.0 — Library surface (on request only)
 
 A `[lib]` distlib so another Cyrius program can render a banner in
 process. It is not a contract question, but it changes the Project
@@ -183,4 +153,4 @@ rule is in [`issues/README.md`](issues/README.md); the next issue is 0021.
   loaders' validation, which a catalog font must pass
 - `scripts/golden.sh` / `tests/golden/` — the frozen-output contract
 - `scripts/agnos-smoke.py` — bnrmr on a real agnos kernel in QEMU
-  (manual), the check for every AGNOS item above
+  (manual), the check for everything only AGNOS can show

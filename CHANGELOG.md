@@ -4,6 +4,93 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-12-24 (cyrius 6.7.24, and a terminal window on AGNOS)
+
+cyrius 6.7.18 → 6.7.24, each git dependency at its latest release for that
+toolchain, and the two AGNOS items the roadmap has carried since 1.9.0:
+**in a terminal emulator's window on AGNOS, bnrmr now colors, and cuts and
+aligns a banner to that window**. On Linux no valid render moved: the
+golden suite is byte-identical, 346/346, on x86_64 and on aarch64 under
+qemu.
+
+### Changed — AGNOS
+
+- **A terminal emulator's window counts as a terminal**
+  (`src/layout.cyr`). A program in puka has the emulator's channel as its
+  standard output. Through 1.10.0 bnrmr treated that as a pipe, so
+  `--color` wrote no color, a banner wider than the window wrapped into
+  itself, and `--align right` aligned to `$COLUMNS` or 80. The reason was
+  that the only size to ask for was the console's. agnos 1.57.17 keeps a
+  size for each window, as the issue filed there after 1.9.0 asked,
+  darshana 1.8.0 reads it, and puka 0.7.4 sets it. A window whose size
+  nobody set, and any window on an older kernel, still gets plain and
+  uncut text. This is 1.7.0's rule, color and the width cut on a terminal
+  and never in a pipe or a file, applied to the other kind of terminal
+  AGNOS has ([ADR 0004](docs/adr/0004-terminal-probes-ask-about-fd-1.md),
+  amended).
+- **bnrmr keeps its own check of what standard output is.** The roadmap
+  asked whether to leave that to darshana's `tty_isatty`. It draws another
+  line: it counts a channel nobody sized, where the size it could then
+  give is the console's. The item is closed.
+
+### Changed
+
+- **cyrius 6.7.18 → 6.7.24.** `lib/` is re-vendored from nothing with
+  `cyrius deps`: 35 files, one more than before (`alloc_scope.cyr`). The 32
+  stdlib files are byte-identical to the 6.7.24 snapshot. No build warning
+  on any target.
+- **bnrmr runs where `/proc` is not mounted.** The stdlib now reads the
+  arguments from the process's own stack. 1.10.0 exited 1 there with
+  `bnrmr: could not read the whole command line`.
+- **darshana 1.7.0 → 1.8.1**, **bayan's CYML sublib 1.11.1 → 1.11.7** and
+  **cmdit 1.5.0 → 1.5.3**. Apart from darshana's AGNOS window size,
+  nothing in them changes what bnrmr does. Checked against the 1.10.0
+  binary with 6,000 mutated fonts (CYML and `.flf`), 750 font listings and
+  6,000 random command lines: no difference in stdout, stderr or exit
+  code.
+- **Rows are copied with the stdlib's `memcpy` and `memset`.** 1.5.0 wrote
+  its own eight-bytes-at-a-time copy because the stdlib's moved one byte
+  per step. Since cyrius 6.7.19 it does not, so the copy is gone.
+- **The embedded font's table is one function.** It was split in two for a
+  limit of 256 returns in a function, which cyrius 6.0.7 removed.
+- **Sizes**: x86_64 313,744 → 265,360 bytes, aarch64 407,864 → 343,184,
+  AGNOS 330,064 → 277,704.
+- **Speed**, 1.10.0 against 1.11.0, the fastest of seven interleaved runs
+  on a loaded host (`docs/benchmarks.md`, Point 11; the ratios are the
+  claim): `font_load_file` 141.2 → 84.8 µs (0.60×), a natural-width render
+  7.09 → 5.87 µs (0.83×), a 4096-column right-aligned one 14.78 → 8.91 µs
+  (0.60×). Most of that is the toolchain. The stdlib's copy in place of
+  bnrmr's own took the last row from 11.90 to 8.91 µs.
+
+### Tests
+
+- Suite 3341, unchanged, on x86_64 and on aarch64 under qemu.
+- **`scripts/agnos-smoke.py` checks four windows** (10 → 14 checks).
+  `tests/agnos_window.cyr`, new, plays the emulator on AGNOS: it sizes a
+  channel, runs bnrmr on it, and reports the byte count and a checksum of
+  what it wrote. Three run in a window of 40 columns (colored and cut; a
+  right-aligned rainbow one level down, as from a shell in the window; no
+  `--color`) and must match what the host's bnrmr writes on a Linux pty of
+  40 columns. The fourth is a window nobody sized and must match a pipe.
+  Run on agnos 1.58.2: 14/14.
+  - **1.10.0** in the same windows fails the three sized ones (it writes
+    300, 405 and 300 bytes where the host writes 225, 250 and 180) and
+    passes the unsized one.
+  - **Mutant**, every channel counted as a terminal: fails only the
+    unsized window (345 bytes for 300).
+- The smoke types its commands faster: 0.3 s a key instead of 1.1.
+- CI builds and lints `tests/agnos_window.cyr`, and downloads the
+  toolchain with retries, in both workflows.
+
+### Documentation
+
+- README, the man page, ADR 0004, `state.md` and the source comments say
+  what counts as a terminal on AGNOS.
+- **Roadmap**: the AGNOS follow-through is finished and gone. The library
+  surface, still waiting for someone to ask, is now 1.12.0.
+- `CLAUDE.md` no longer says that `break` is unreliable in a loop that
+  declares variables. The bug behind that was fixed in cyrius 3.3.9.
+
 ## [1.10.0] — 2026-10-30 (2.0 groundwork, byte-identical)
 
 The plumbing for 2.0's two largest items, variable-width `.flf` glyphs and

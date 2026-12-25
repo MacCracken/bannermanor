@@ -96,7 +96,6 @@ cyrius test                               # run tests/*.tcyr
 - Heap allocation via `fl_alloc()`/`fl_free()` for individual-lifetime data
 - Bump allocation via `alloc()` for long-lived data
 - Enum values for constants — don't consume `gvar_toks` slots
-- `break` in while loops with `var` declarations is unreliable — use flag + `continue`
 - See [cyrius CLAUDE.md](https://github.com/MacCracken/cyrius/blob/main/CLAUDE.md) for the full convention set
 
 ## Docs

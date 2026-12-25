@@ -3,6 +3,33 @@
 **Status**: Accepted
 **Date**: 2026-10-15
 
+> **Amendment — 1.11.0 (2026-12-24).** The decision stands, and the body
+> below is left as written. Where the body and this block disagree, this
+> block describes the code.
+>
+> 1. **A terminal emulator's window counts as a terminal on AGNOS**, when
+>    its size is set. The reason not to count it was that the only size to
+>    ask for was the console's. agnos 1.57.17 keeps a size for each such
+>    channel, and darshana 1.8.0's `tty_winsize(fd)` reads it, so bnrmr
+>    cuts and aligns to the window it is in, and colors there. The gate is
+>    `FDK_CONSOLE`, or `FDK_CHAN` with `sys_chan_winsz(1) > 0`.
+> 2. **A channel without a size does not count.** For one, `tty_winsize`
+>    answers with the console's grid, and says nothing to tell the two
+>    apart. `sys_chan_winsz` is negative for it, for a channel that is no
+>    terminal (a display connection), and on a kernel older than 1.57.17.
+>    In all three the output stays plain and uncut, as it was.
+> 3. **The gate stays in bnrmr.** The body says it goes once darshana's
+>    AGNOS `tty_isatty(fd)` asks `fd_kind`, and that no byte would change.
+>    darshana 1.5.0 asks it, and draws another line: it counts every
+>    channel, sized or not, and on a kernel older than 1.57.13 it answers
+>    about the console. Routing through it would cut a banner to the
+>    console's width in a window nobody sized. So this is a question no
+>    wrapper answers, which is where the decision allows a gate.
+> 4. `scripts/agnos-smoke.py` checks point 1 on a real kernel, and point 2
+>    for a window nobody sized. It does not run the other two cases of
+>    point 2, a display connection and an older kernel. For those the
+>    answer comes from reading the kernel's source.
+
 ## Context
 
 bnrmr makes two decisions about its standard output, and both depend on

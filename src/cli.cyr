@@ -70,11 +70,12 @@ fn cli_flags(): i64 {
 # 1.5.0 (issue 0016): the line names what the user typed, as cmdit's own
 # cmdit_print_error does (`bnrmr: unknown flag: --bogus`). Through 1.4.2
 # it said only `bnrmr: unknown flag`, on stdout. cmdit_print_error itself
-# is not used: its echo escapes C0 and DEL but not C1 (0x80-0x9F), which
-# bnrmr's control-byte rule covers (F-001), and its bundled-flag message
-# does not mention `--`, which is what someone who typed `bnrmr -HI`
-# needs. So the echo goes through _err_token: control bytes become '?',
-# and anything past 64 bytes is cut with "...".
+# is not used: its bundled-flag message does not mention `--`, which is
+# what someone who typed `bnrmr -HI` needs, it echoes a token whole
+# however long it is, and since cmdit 1.5.1 it keeps the 0x80-0x9F bytes
+# that belong to a UTF-8 character, where bnrmr's control-byte rule
+# (F-001) replaces every one. So the echo goes through _err_token:
+# control bytes become '?', and anything past 64 bytes is cut with "...".
 fn report_parse_error(fs): i64 {
     var code = cmdit_error(fs);
     var tok = cmdit_err_token(fs);
@@ -617,8 +618,7 @@ fn join_positionals(out, out_cap, fs): i64 {
 }
 
 # _parse_count_flag sentinels (negative, so they cannot collide with a
-# parsed count). Written inline as `0 - N` per this file's existing
-# convention — cyrius enum members take literals only.
+# parsed count), written inline as `0 - N`.
 #
 #   0 - 2  COUNT_BAD   empty, or contains a non-digit
 #   0 - 3  COUNT_NEG   a real negative (leading '-', nonzero)

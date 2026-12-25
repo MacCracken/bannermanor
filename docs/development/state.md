@@ -5,6 +5,8 @@
 
 ## Version
 
+**1.11.0** — 2026-12-24. **cyrius 6.7.24, and a terminal window on AGNOS.** In a terminal emulator's window on AGNOS bnrmr now colors, and cuts and aligns to that window: agnos 1.57.17 keeps a size for each window, darshana 1.8.0's `tty_winsize` reads it, and puka 0.7.4 sets it. A window nobody sized, and any window on an older kernel, stays plain and uncut ([ADR 0004](../adr/0004-terminal-probes-ask-about-fd-1.md), amended). Routing the probe through darshana's `tty_isatty` was decided against: it counts an unsized channel too. cyrius pin `6.7.18 → 6.7.24` (`lib/` re-vendored, 35 files), darshana `1.7.0 → 1.8.1`, bayan sublib `1.11.1 → 1.11.7`, cmdit `1.5.0 → 1.5.3`. bnrmr runs without `/proc`, where 1.10.0 exited 1. Rows are copied with the stdlib's `memcpy` / `memset`, and the embedded font's table is one function. Golden 346/346 byte-identical on x86_64 and on aarch64 under qemu; `scripts/agnos-smoke.py` 14/14 on agnos 1.58.2, four of its checks new. x86_64 binary 313,744 → 265,360 bytes. Suite 3341. See `CHANGELOG.md` [1.11.0].
+
 **1.10.0** — 2026-10-30. **2.0 groundwork, byte-identical.** The `.flf` loader keeps each glyph's own width (its longest row) and which cells were hardblanks, two facts it used to throw away at load. The layout adds a banner up glyph by glyph (`text_fit`, `text_width`, `glyph_advance`) instead of the closed form `n * width + (n - 1) * gap`. Every glyph still advances by the font's width, so nothing rendered moved: golden 346/346 on x86_64 and aarch64, and all 1,051 fonts of the figlet reference corpus identical to 1.9.0 on stdout, stderr and exit status (`scripts/flf-corpus.sh`, new). A mutant that advances each glyph by its own width changes 681 of them and fails golden's `flf-modular-printable`, so both checks can see the change 2.0 will make. [ADR 0005](../adr/0005-the-2-0-charter.md) (Proposed) charters 2.0: variable-width glyphs, opt-in smushing, non-ASCII text with argv as UTF-8, stdin, and the A-05 / A-06 fixes; not color forcing or the A-11 name check. The per-channel window size is filed with agnos. Suite 3273 → 3341. See `CHANGELOG.md` [1.10.0].
 
 **1.9.0** — 2026-10-30. **A failed write, checked on AGNOS.** No code change: the binary differs from 1.8.2 only in its `--version` literal, and golden is 346/346 byte-identical on x86_64 and aarch64. `scripts/agnos-smoke.py` gains its tenth check, the one write path 1.7.0's QEMU run could not reach. No full device was needed: agnos has no SIGPIPE, and since 1.57.9 a write to a pipe whose reader has exited returns -1 once the 4,080-byte ring is full. agnsh holds no pipe end of its own since agnoshi 2.0.1, so `bnrmr -f big` with 100 glyphs (5,600 bytes) piped into `echo` fails a write, and bnrmr reports it. Run on agnos 1.57.14 with agnoshi 2.0.3: 10/10, and a mutant that ignores the failure fails that check alone (9/10). The other two 1.9.0 items, terminal-emulator windows and routing the probe through darshana, are still waiting on agnos and darshana. They stay on the roadmap as a gated release. Next is 1.10.0. See `CHANGELOG.md` [1.9.0].
@@ -153,7 +155,7 @@ M1 (first render path, hardcoded block font, 1 KB input cap, flags
 
 ## Toolchain
 
-- **Cyrius pin**: `6.7.18` (in `cyrius.cyml [package].cyrius`)
+- **Cyrius pin**: `6.7.24` (in `cyrius.cyml [package].cyrius`)
 
 ## Shape
 
@@ -197,9 +199,10 @@ Single-shot CLI: text in, banner bytes out, exit.
   `render_layout` with neutral options.
 - `src/layout.cyr` — layout and the write path.
   - **Frame**: `--width`, else the terminal width of fd 1 from
-    darshana's `tty_winsize` (TIOCGWINSZ on Linux, the framebuffer
-    console grid on AGNOS, asked only when fd 1 is the console:
-    `_winsize_describes_stdout`, ADR 0004), else `$COLUMNS`, else 80.
+    darshana's `tty_winsize` (TIOCGWINSZ on Linux; on AGNOS the console's
+    grid or a terminal emulator's window, asked only when fd 1 is one of
+    the two: `_winsize_describes_stdout`, ADR 0004), else `$COLUMNS`,
+    else 80.
     Every source caps at 4096 (`WIDTH_CAP` rejects, `WS_COL_CAP`
     clamps).
   - **Glyph-by-glyph layout** (1.10.0): `text_fit` (how many glyphs fit
@@ -211,9 +214,9 @@ Single-shot CLI: text in, banner bytes out, exit.
     `_usable_cols`.
   - **`stdout_is_tty`**: `term_width_ioctl() > 0` on both targets, so
     a 0-column terminal is not a TTY (F-020) and color cannot disagree
-    with width. On AGNOS only the console qualifies (not a file, a pipe
-    or a terminal emulator's channel). Through 1.6.0 it was always 0 on
-    AGNOS.
+    with width. On AGNOS the console qualifies (1.7.0) and a terminal
+    emulator's window whose size is set (1.11.0), not a file or a pipe.
+    Through 1.6.0 it was always 0 on AGNOS.
   - **Writes**: every stdout byte goes through `_emit` → `lib/io.cyr`'s
     `file_write`. The banner rows, `--help`, `--version` and
     `--list-fonts` all take that route. `_emit` checks every write
@@ -221,8 +224,10 @@ Single-shot CLI: text in, banner bytes out, exit.
     records the first failure, after which main() exits 1 with
     `bnrmr: write error: …`. Each banner row is composed in one buffer
     (left pad, darshana's `tty_sgr_buf`, glyph rows and gaps,
-    `tty_sgr_reset_buf`, newline) and written once, copied eight bytes at
-    a time (`_bulk_copy`). Diagnostics go to stderr through `_err_line`.
+    `tty_sgr_reset_buf`, newline) and written once, copied with the
+    stdlib's `memcpy` / `memset` (through 1.10.0 bnrmr's own `_bulk_copy`:
+    the stdlib's moved one byte at a time before cyrius 6.7.19).
+    Diagnostics go to stderr through `_err_line`.
   - `render_layout(font, text, len, width, align, pad, color)` is the
     renderer.
 - `src/color.cyr` — `parse_color` (16 names in `bright_X` and `bright-X`
@@ -260,8 +265,8 @@ Single-shot CLI: text in, banner bytes out, exit.
   still hold spaces there.
 - `src/font_block.cyr` — the embedded block font, the default when no
   `--font` is given. Mirrors `fonts/block.cyml` byte for byte; a test
-  checks it. Split in two functions to stay under cycc's 256-return
-  limit.
+  checks it. One function since 1.11.0; it was two for a limit of 256
+  returns that cyrius 6.0.7 removed.
 
 ## Fonts
 
@@ -350,9 +355,12 @@ font is imported. A fifth font is not planned.
   a pipe (measured with agnos's `wc -c` against the host binary), the
   installed fonts through `argv[0]`, a `.flf` font, `--list-fonts`, a
   diagnostic, and (since 1.9.0) a failed write: a banner bigger than the
-  pipe's ring, piped into `echo`, which never reads. Needs the agnos
-  tree's kernel and rootfs (agnos >= 1.57.13, agnoshi >= 2.0.1), gnoboot
-  and OVMF.
+  pipe's ring, piped into `echo`, which never reads. Since 1.11.0 also
+  four renders in a terminal emulator's window, by byte count and checksum
+  against the host binary on a Linux pty of the same width (one of them a
+  window nobody sized, against a pipe). `tests/agnos_window.cyr` plays the
+  emulator. Needs the agnos tree's kernel and rootfs (agnos >= 1.57.17,
+  agnoshi >= 2.0.1), gnoboot and OVMF.
 - `scripts/flf-corpus.sh` — two bnrmr binaries over a figlet font corpus
   (1.10.0, manual): three invocations per font (all of printable ASCII,
   a right-aligned cut, a centered cut), each compared on stdout, stderr
@@ -373,8 +381,8 @@ font is imported. A fifth font is not planned.
   B2 `font_load_file`, B3 `text_fit` (`fit_chars` through 1.9.0), and the B4 write path (three
   `render_layout` rows, fd 1 on `/dev/null`). The trend is in
   [`docs/benchmarks.md`](../benchmarks.md), seven points from 0.7.0 to
-  1.4.1, Point 8 at 1.8.1, Point 9 at 1.8.2 and Point 10 at 1.10.0 (an
-  A/B under load, no history rows). Point 4 records bayan
+  1.4.1, Point 8 at 1.8.1, Point 9 at 1.8.2, Points 10 and 11 at 1.10.0
+  and 1.11.0 (each an A/B under load, no history rows). Point 4 records bayan
   1.5.2's ~45% B2 regression (issue 0006); Point 9 records its fix,
   adopted with bayan 1.11.1 at 1.8.2 (B2 back to ~60 µs). Runs are
   recorded with `scripts/bench-history.sh` into
@@ -392,37 +400,38 @@ Direct (declared in `cyrius.cyml`):
   arrived at 1.4.1 (`fl_alloc` / `fl_free` for the read buffers).
   `bayan` left the list at 1.4.1 and `flags` at 1.4.2, each replaced by a
   git dependency below.
-- `darshana = 1.7.0` (pinned at 1.8.2; 1.3.0 from 1.2.0) — the SGR composers
+- `darshana = 1.8.1` (pinned at 1.11.0; 1.7.0 from 1.8.2) — the SGR composers
   (`tty_sgr_buf`, `tty_sgr_reset_buf`, `TTY_FG_*`; since 1.5.0, before
   that the writing forms `tty_sgr` / `tty_sgr_reset`) for `--color`,
   `tty_dec_buf` for the `--list-fonts` digits, and `tty_winsize` for the
   stdout width / TTY probes. Resolved via `git` + `tag` against
   https://github.com/MacCracken/darshana.git. Every symbol bnrmr
   consumes is in darshana's frozen v1.0 surface and cannot move without
-  a major bump. 1.7.0 pins cyrius 6.7.18. 1.3.1–1.7.0 added functions
-  and changed three AGNOS peers bnrmr does not call; every function bnrmr
-  calls has 1.3.0's body, and the 19 digests darshana froze through
-  1.3.0 are unchanged (1.4.0 added a 20th). Its
-  AGNOS `tty_isatty(fd)` asks fd_kind since 1.5.0 but counts a terminal
-  emulator's channel, so bnrmr keeps its own console-only gate (ADR 0004,
-  roadmap 1.9.0).
-- `[deps.bayan]`, tag 1.11.1, module `dist/bayan-cyml.cyr` — the
-  CYML-only sublib: nine `bayan_cyml_*` functions. 1.11.1 is the bayan
-  the cyrius 6.7.18 stdlib bundles (1.5.14 with 6.7.11, through 1.8.1),
-  and its `cyml.cyr` section is the bundle's code for code. It carries
+  a major bump. 1.8.1 pins cyrius 6.7.24, and its AGNOS arm needs 6.7.22.
+  1.8.0 made the AGNOS `tty_winsize(fd)` answer with a terminal emulator's
+  own window size, which bnrmr uses since 1.11.0. The other functions
+  bnrmr calls, and the Linux `tty_winsize`, have 1.7.0's bodies, and all
+  20 digests darshana freezes are unchanged. Its AGNOS `tty_isatty(fd)`
+  counts a channel nobody sized too, so bnrmr keeps its own gate
+  (ADR 0004).
+- `[deps.bayan]`, tag 1.11.7, module `dist/bayan-cyml.cyr` — the
+  CYML-only sublib, of which bnrmr calls nine `bayan_cyml_*` functions.
+  1.11.7 is the bayan the cyrius 6.7.24 stdlib bundles (1.11.1 with
+  6.7.18, through 1.10.0). It carries
   bayan 1.6.0's fix for issue 0006, and 1.7.0's and 1.8.0's reading
   changes (whole-line markers; CR LF ends a line).
-- `[deps.cmdit]`, tag 1.5.0, module `dist/cmdit.cyr` — the CLI parser
+- `[deps.cmdit]`, tag 1.5.3, module `dist/cmdit.cyr` — the CLI parser
   since 1.4.2, replacing the stdlib's `flags`. Same getopt-long core
   (error codes 0..4 are `flags.cyr`'s) plus the `cmdit_argv` bridge.
   bnrmr gives it no validation and uses neither its help nor its error
-  printer. 1.5.0 pins cyrius 6.7.18, as bnrmr does (bnrmr ran 1.4.0,
-  pinned to 6.7.9, from 1.4.2 through 1.8.1). The whole bundle links
+  printer. 1.5.3 pins cyrius 6.7.24, as bnrmr does (bnrmr ran 1.4.0
+  from 1.4.2 through 1.8.1, and 1.5.0 through 1.10.0). The whole bundle links
   (shell-completion generators included): the binary grew about 48 KB
   net when it replaced `flags`.
-- `lib/` is the output of `cyrius deps` over the above: 34 files,
-  regenerated from scratch at 1.4.1, 1.4.2, 1.7.0 and 1.8.2. `cyrius deps --locked` checks it in
-  CI. Never edit `lib/` by hand: the toolchain restores it from the lock
+- `lib/` is the output of `cyrius deps` over the above: 35 files
+  (`alloc_scope.cyr`, which `alloc.cyr` includes, is new at 1.11.0),
+  regenerated from scratch at 1.4.1, 1.4.2, 1.7.0, 1.8.2 and 1.11.0.
+  `cyrius deps --locked` checks it in CI. Never edit `lib/` by hand: the toolchain restores it from the lock
   anyway (architecture note 002).
 
 ## Consumers
@@ -449,10 +458,9 @@ bnrmr is end-user-facing; nothing links it. Known uses of its output:
 
 [`roadmap.md`](roadmap.md) is the forward plan, with what cannot be 1.x
 deferred to 2.0, and its issue register is current (no open issues).
-No ungated 1.x release is left. The two AGNOS items 1.9.0 left wait on
-agnos and darshana: terminal-emulator windows need a per-fd window size
-(filed with agnos after 1.9.0), and routing the probe through darshana
-is decided once that lands. 1.11.0, the library surface, waits for a
-consumer to ask. The next decision is the 2.0 charter,
+No ungated 1.x release is left. 1.11.0 finished the two AGNOS items 1.9.0
+left: terminal-emulator windows, and whether to route the probe through
+darshana (no, ADR 0004's amendment). 1.12.0, the library surface, waits
+for a consumer to ask. The next decision is the 2.0 charter,
 [ADR 0005](../adr/0005-the-2-0-charter.md), Proposed at 1.10.0. Shipped
 milestones are in [`CHANGELOG.md`](../../CHANGELOG.md).

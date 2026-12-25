@@ -58,7 +58,8 @@ own flag bits, so a corrected number alone would still have been wrong.
 - A new kind of call goes through a stdlib wrapper. If the wrapper exists
   on one target only, gate it `#ifdef CYRIUS_TARGET_AGNOS` and say why, as
   `_winsize_describes_stdout` (`src/layout.cyr`) does with `sys_fd_kind`
-  since 1.7.0 ([ADR 0004](../adr/0004-terminal-probes-ask-about-fd-1.md)).
+  since 1.7.0 and `sys_chan_winsz` since 1.11.0
+  ([ADR 0004](../adr/0004-terminal-probes-ask-about-fd-1.md)).
   Syscall 111 is `fd_kind` on AGNOS and `getpgrp` on x86_64 Linux: the
   wrapper and the `#ifdef` are what keep that number off Linux.
 - The test harnesses are held to the same rule (1.4.1 replaced their

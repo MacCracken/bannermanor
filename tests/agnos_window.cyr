@@ -1,0 +1,145 @@
+# agnos_window.cyr — a terminal emulator for one command, on AGNOS (1.11.0).
+#
+# Usage, on AGNOS:
+#   agnos-window COLS direct|shell PATH [ARG ...]
+#
+# Runs PATH in a window COLS columns wide and says what it wrote there:
+#   window: 260 bytes, sum 3141592653, status 0
+#
+# A program in a terminal emulator's window has a `#97` channel as its
+# standard input, output and error, and the emulator, which keeps the other
+# end, sets the window's size (`sys_chan_winsz_set`). This does what puka
+# does, for one command: mint the channel, size it, hand the far end to the
+# child, read until the child is gone. COLS 0 leaves the size unset, as an
+# emulator that never sets one does.
+#
+# `direct` spawns PATH on the channel. `shell` puts a process between: this
+# program again, which spawns PATH and waits, as agnsh does in a real
+# window. PATH then holds the channel by inheritance, a case the kernel
+# decides on its own (it asks who the terminal's owner is).
+#
+# scripts/agnos-smoke.py builds the disk with this at /bin/agnos-window and
+# compares the bytes and the sum with what the host's bnrmr writes on a
+# Linux pty of the same width. It is a `.cyr`, so `cyrius test` never runs it.
+# Do not run it on Linux: its calls have other numbers there.
+
+include "lib/syscalls.cyr"
+include "lib/string.cyr"
+include "lib/fmt.cyr"
+include "lib/args.cyr"
+include "lib/alloc.cyr"
+include "lib/io.cyr"
+
+enum WindowLimits {
+    LINE_CAP = 256;         # the launch line; the kernel takes 127 bytes
+    ROWS = 24;
+    REC_BYTES = 64;         # one channel record
+}
+
+fn say(s): i64 { return file_write(1, s, strlen(s)); }
+
+# A decimal number, or -1.
+fn number(s): i64 {
+    var n = 0;
+    var i = 0;
+    while (load8(s + i) != 0) {
+        var c = load8(s + i);
+        if (c < 48 || c > 57 || n > 65535) { return 0 - 1; }
+        n = n * 10 + (c - 48);
+        i = i + 1;
+    }
+    if (i == 0) { return 0 - 1; }
+    return n;
+}
+
+# Append argument `s` to the line of `n` bytes, after a space unless it is
+# the first. The new length, or -1 if it does not fit (or did not before).
+fn append(line, n, s): i64 {
+    var at = n;
+    var sl = strlen(s);
+    if (at < 0 || at + 1 + sl > LINE_CAP) { return 0 - 1; }
+    if (at > 0) { store8(line + at, 32); at = at + 1; }
+    memcpy(line + at, s, sl);
+    return at + sl;
+}
+
+# Spawn arguments `from`.. as one line, with `head` before them if it is
+# not 0. The child's pid, or a negative error.
+fn spawn_from(head, from): i64 {
+    var line[256];
+    var n = 0;
+    if (head != 0) { n = append(&line, n, head); }
+    var i = from;
+    while (i < argc()) { n = append(&line, n, argv(i)); i = i + 1; }
+    if (n < 0) { return 0 - 1; }
+    return sys_spawn_path(&line, n);
+}
+
+# The process between, for `shell`: run the rest of the line, wait, and end
+# with its exit code.
+fn role_shell(): i64 {
+    var pid = spawn_from(0, 2);
+    if (pid < 0) { return 126; }
+    return sys_waitpid_block(pid) & 255;
+}
+
+fn main(): i64 {
+    if (argc() > 2 && streq(argv(1), "-") == 1) { return role_shell(); }
+    if (argc() < 4) {
+        say("usage: agnos-window COLS direct|shell PATH [ARG ...]\n");
+        return 2;
+    }
+    var cols = number(argv(1));
+    if (cols < 0 || cols > 65535) { say("agnos-window: bad COLS\n"); return 2; }
+    var head = 0;
+    if (streq(argv(2), "shell") == 1) { head = "/bin/agnos-window -"; }
+    elif (streq(argv(2), "direct") == 0) { say("agnos-window: direct or shell\n"); return 2; }
+
+    var ends[16];
+    if (sys_chan_mint(&ends) != 0) { say("agnos-window: no channel\n"); return 1; }
+    var mine = load64(&ends);
+    if (cols > 0) {
+        if (sys_chan_winsz_set(mine, cols, ROWS, 0, 0) != 0) {
+            say("agnos-window: the kernel takes no window size (agnos 1.57.17 does)\n");
+            return 1;
+        }
+    }
+    if (sys_chan_endow_stdio(load64(&ends + 8)) < 0) { say("agnos-window: no endowment\n"); return 1; }
+    var pid = spawn_from(head, 3);
+    if (pid < 0) { say("agnos-window: no child\n"); return 1; }
+
+    # A read waits for a record and answers 0 once the child's end is gone.
+    var rec[64];
+    var bytes = 0;
+    var sum = 0;
+    var got = sys_read(mine, &rec, REC_BYTES);
+    while (got > 0) {
+        var i = 0;
+        while (i < got) {
+            sum = (sum * 31 + load8(&rec + i)) & 0xFFFFFFFF;
+            i = i + 1;
+        }
+        bytes = bytes + got;
+        got = sys_read(mine, &rec, REC_BYTES);
+    }
+    var status = sys_waitpid_block(pid);
+    sys_chan_close(mine);
+
+    say("window: ");
+    fmt_int(bytes);
+    say(" bytes, sum ");
+    fmt_int(sum);
+    say(", status ");
+    fmt_int(status);
+    say("\n");
+    return 0;
+}
+
+fn _entry(): i64 {
+    alloc_init();
+    args_init();
+    var r = main();
+    syscall(SYS_EXIT, r);
+    return 0;
+}
+_entry();

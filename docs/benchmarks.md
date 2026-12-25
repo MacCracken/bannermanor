@@ -517,6 +517,43 @@ it. Record 1.10.0 on a quiet host with the command below.
 
 Verdict: the glyph-by-glyph layout costs a few percent of a 3 µs render.
 
+### Point 11 — 1.11.0
+
+**Captured**: 2026-12-25, an interleaved A/B only. No rows were added to
+`docs/benchmarks/history.csv`, for Point 10's reason.
+**Toolchain**: cyrius 6.7.24, against the 1.10.0 tree at 6.7.18.
+**Host**: archaemenid (AMD Ryzen 7 5800H, Linux 7.3.9). The 1-minute load
+average was about 25 on 16 cores, so every row is slower than it would be
+on a quiet host and only the ratios are claimed.
+**Code delta vs 1.10.0**: cyrius 6.7.18 → 6.7.24 with `lib/` re-vendored,
+the three git dependencies, and `render_layout` copying with the stdlib's
+`memcpy` / `memset` instead of its own `_bulk_copy` / `_fill_spaces`.
+
+Seven rounds, each running all three builds in turn. The table gives the
+fastest of the seven. The middle column is the 1.11.0 tree with the old
+copy loops still in it, which separates the toolchain from the source
+change.
+
+| ID | Subject | 1.10.0 (6.7.18) | old copy loops (6.7.24) | 1.11.0 (6.7.24) | 1.11.0 / 1.10.0 |
+|----|---------|-----------------|-------------------------|-----------------|-----------------|
+| B1 | `block_font_embed` | 12 ns | 9 ns | 9 ns | 0.75× |
+| B2 | `font_load_file(block.cyml)` | 141.2 µs | 83.1 µs | 84.8 µs | 0.60× |
+| B3 | `text_fit ×100` (12 glyphs) | 40.7 µs | 23.7 µs | 22.5 µs | 0.55× |
+| B4 | `render_layout` natural (`AGNOS`) | 7.09 µs | 6.16 µs | 5.87 µs | 0.83× |
+| B4 | `--width 4096 --align center` (`AGNOS`) | 11.85 µs | 9.49 µs | 8.45 µs | 0.71× |
+| B4 | `--width 4096 --align right` (`A`) | 14.78 µs | 11.90 µs | 8.91 µs | 0.60× |
+
+The medians of the seven give the same ratios to within 0.04. B1's loop
+includes a few nanoseconds of the loop itself (B0 read 5 ns and 3 ns), so
+its row says little.
+
+**Most of it is the toolchain.** B2 and B3 run no copy loop that changed.
+**The stdlib's copy is now the faster one**, which is why bnrmr's went: the
+wide rows are mostly padding, and they gain the most from the swap (11.90
+→ 8.91 µs right-aligned).
+
+Verdict: nothing got slower, and the source got shorter.
+
 ## Re-running
 
 ```sh
